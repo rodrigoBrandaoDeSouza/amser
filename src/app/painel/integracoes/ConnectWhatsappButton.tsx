@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
 import { embeddedSignupAction } from "../actions-whatsapp";
+import { readSignupSession, type SignupSessionInfo } from "@/lib/whatsapp/signup-session";
 
 /**
  * "Conectar meu WhatsApp" — cadastro integrado da Meta (Embedded Signup v5, ADR 0015).
@@ -16,7 +17,7 @@ import { embeddedSignupAction } from "../actions-whatsapp";
  * Quando as duas chegam, enviamos ao servidor, que faz todo o resto.
  */
 
-type SessionInfo = { event: string; phoneNumberId: string; wabaId: string; businessId: string | null };
+type SessionInfo = SignupSessionInfo;
 
 declare global {
   interface Window {
@@ -116,12 +117,7 @@ export function ConnectWhatsappButton({
         return;
       }
       if (ev.startsWith("FINISH")) {
-        session.current = {
-          event: ev,
-          phoneNumberId: String(data.data?.phone_number_id ?? ""),
-          wabaId: String(data.data?.waba_id ?? ""),
-          businessId: data.data?.business_id ? String(data.data.business_id) : null,
-        };
+        session.current = readSignupSession(data);
         void finish();
       }
     };

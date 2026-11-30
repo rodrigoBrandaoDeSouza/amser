@@ -15,6 +15,7 @@ Conferido na documentação oficial em 2026-11-14.
 
 **Navegador** (`ConnectWhatsappButton`):
 - `FB.login` com `config_id` (configuração "Login do Facebook para Empresas", variação Embedded Signup), `response_type: "code"`, `override_default_response_type: true` e `extras: { setup: {}, version: "v5" }`.
+- A mensagem `WA_EMBEDDED_SIGNUP` da v5 traz `messaging_account_ids` (lista) **no lugar de** `waba_id`, além de `is_on_biz_app`. O navegador aceita os dois formatos (`src/lib/whatsapp/signup-session.ts`); sem isso o cadastro concluía na Meta e o Amser recusava (corrigido em 30/11/2026).
 - Os IDs chegam por `postMessage` `WA_EMBEDDED_SIGNUP`; só são aceitas mensagens de origem `facebook.com`.
 - O sucesso é `FINISH` (número novo) ou `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` (coexistência). `FINISH_ONLY_WABA` é recusado, porque sem número não há o que enviar.
 
