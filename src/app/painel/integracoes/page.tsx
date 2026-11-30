@@ -123,7 +123,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           )}
           {connected && (
             <form action={testWhatsappAction} className="mt-4 flex flex-wrap items-end gap-2 rounded-lg bg-zinc-50 p-3">
-              <Field label="Enviar mensagem de teste para" hint="Usa o modelo “hello_world” da Meta (em inglês), já aprovado em toda conta nova.">
+              <Field label="Enviar mensagem de teste para" hint="Usa um modelo do Amser já aprovado pela Meta, com dados de exemplo.">
                 <Input name="testPhone" inputMode="tel" placeholder="(11) 98888-7777" required />
               </Field>
               <SubmitButton variant="secondary" pendingText="Enviando…">Enviar teste</SubmitButton>

@@ -267,7 +267,7 @@ export default async function TenantDetail({ params, searchParams }: { params: P
               </div>
               {waConn?.status === "connected" && (
                 <form action={adminTestWhatsappAction.bind(null, id)} className="mt-3 flex flex-wrap items-end gap-2 border-t border-zinc-100 pt-3">
-                  <Field label="Teste (hello_world) para"><Input name="testPhone" inputMode="tel" placeholder="(11) 9…" required /></Field>
+                  <Field label="Teste (modelo aprovado) para"><Input name="testPhone" inputMode="tel" placeholder="(11) 9…" required /></Field>
                   <SubmitButton variant="secondary" pendingText="Enviando…">Enviar teste</SubmitButton>
                 </form>
               )}

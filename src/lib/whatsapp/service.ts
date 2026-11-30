@@ -213,8 +213,9 @@ export async function provisionTemplates(tenantId: string, actorId: string) {
     }
     await db.messageTemplate.upsert({
       where: { tenantId_eventType: { tenantId, eventType: def.event } },
-      create: { tenantId, eventType: def.event, providerTemplateId: def.name, status, metaTemplateId: metaId, category: "UTILITY", lastSyncedAt: new Date() },
-      update: { providerTemplateId: def.name, status, metaTemplateId: metaId, lastSyncedAt: new Date() },
+      // Em ERROR guardamos o motivo da Meta para aparecer no painel (antes só ia na mensagem do clique).
+      create: { tenantId, eventType: def.event, providerTemplateId: def.name, status, metaTemplateId: metaId, category: "UTILITY", rejectedReason: error?.slice(0, 500) ?? null, lastSyncedAt: new Date() },
+      update: { providerTemplateId: def.name, status, metaTemplateId: metaId, rejectedReason: error?.slice(0, 500) ?? null, lastSyncedAt: new Date() },
     });
     results.push({ name: def.name, status, error });
   }
@@ -331,18 +332,36 @@ export function isAuthError(err: unknown) {
 }
 
 /**
- * Mensagem de teste com o template "hello_world" (en_US), que a Meta cria em
- * toda conta nova — valida número, token e entrega antes da aprovação dos
- * templates do Amser. O destinatário precisa ter WhatsApp.
+ * Mensagem de teste com um template do PRÓPRIO Amser já aprovado, preenchido com
+ * dados de exemplo. (O "hello_world" da Meta só sai dos números públicos de teste:
+ * erro 131058 num número real.) O destinatário precisa ter WhatsApp.
  */
+const TEST_TEMPLATE_ORDER = ["booking_confirmed", "reminder", "rescheduled", "presence_request", "cancelled", "waitlist_offer", "payment_pending"] as const;
+
 export async function sendTestMessage(tenantId: string, actorId: string, toPhone: string) {
   const { normalizePhoneBR } = await import("../format");
   const to = normalizePhoneBR(toPhone);
   if (!to) throw Errors.validation("Telefone inválido. Use DDD + número.");
-  const conn = await tenantDb(tenantId).whatsappConnection.findFirst({});
+  const db = tenantDb(tenantId);
+  const conn = await db.whatsappConnection.findFirst({});
   if (!conn || conn.status !== "connected") throw Errors.policy("Conecte e valide o WhatsApp primeiro");
+  const approved = await db.messageTemplate.findMany({ where: { status: "APPROVED" } });
+  const tpl = TEST_TEMPLATE_ORDER.map((e) => approved.find((t) => t.eventType === e)).find(Boolean);
+  if (!tpl) {
+    throw Errors.policy("Nenhum modelo do Amser aprovado ainda. Clique em “Atualizar status” em Modelos de mensagem e tente de novo quando algum estiver aprovado.");
+  }
+  const def = DEFAULT_TEMPLATES.find((d) => d.event === tpl.eventType);
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
   try {
-    const r = await whatsappProvider().sendTemplate({ ...credentialsOf(conn), toE164: to, templateName: "hello_world", language: "en_US", bodyParams: [] });
+    const r = await whatsappProvider().sendTemplate({
+      ...credentialsOf(conn),
+      toE164: to,
+      templateName: tpl.providerTemplateId,
+      language: tpl.language,
+      // Mesma ordem dos templates: {{1}} cliente · {{2}} serviço · {{3}} data/hora · {{4}} negócio.
+      bodyParams: ["Cliente teste", "Serviço de teste", "hoje, 15:00", tenant?.name ?? "Seu negócio"],
+      buttonUrlParam: def?.url ? "teste" : undefined,
+    });
     await audit({ tenantId, actorId, action: "whatsapp.test_send", resource: `tenant:${tenantId}` });
     return r.providerMessageId;
   } catch (err) {

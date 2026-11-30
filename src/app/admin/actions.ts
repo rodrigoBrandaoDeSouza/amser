@@ -240,7 +240,7 @@ export async function adminTestWhatsappAction(tenantId: string, fd: FormData) {
   await runAction(`/admin/empresas/${tenantId}`, async () => {
     const { sendTestMessage } = await import("@/lib/whatsapp/service");
     await sendTestMessage(tenantId, admin.id, str(fd, "testPhone"));
-    return "Mensagem de teste (hello_world) enviada";
+    return "Mensagem de teste enviada (modelo aprovado do Amser)";
   });
 }
 

@@ -4,7 +4,7 @@ import { createBooking } from "@/lib/scheduling/booking";
 import { processOutbox } from "@/lib/whatsapp/outbox";
 import { classifyMetaError, mockOnboardingCalls, mockSent, mockWhatsappFailNext, parseMetaPayload } from "@/lib/whatsapp/provider";
 import { decryptJson } from "@/lib/crypto";
-import { completeEmbeddedSignup, handleWhatsappEvents, provisionTemplates, saveAndTestConnection } from "@/lib/whatsapp/service";
+import { completeEmbeddedSignup, handleWhatsappEvents, provisionTemplates, saveAndTestConnection, sendTestMessage } from "@/lib/whatsapp/service";
 import { DEFAULT_TEMPLATES, isOptOutText, templateCreatePayload } from "@/lib/whatsapp/templates";
 import { NOW, at, customer, makeTenant, resetDb } from "./helpers";
 
@@ -64,6 +64,21 @@ describe("conexão e provisionamento (mock da Meta)", () => {
     await expect(
       saveAndTestConnection(B.tenant.id, "u", { phoneNumberId: "1065403522", wabaId: "1", accessToken: "x", sendWindowStart: "08:00", sendWindowEnd: "21:00" }),
     ).rejects.toMatchObject({ code: "validation" });
+  });
+});
+
+describe("mensagem de teste", () => {
+  it("usa um modelo do Amser aprovado (nunca o hello_world) e exige ao menos um aprovado", async () => {
+    const T = await connected();
+    await expect(sendTestMessage(T.tenant.id, "u", "(11) 98888-7777")).rejects.toThrow(/Nenhum modelo do Amser aprovado/);
+    await provisionTemplates(T.tenant.id, "u");
+    mockSent.length = 0;
+    await sendTestMessage(T.tenant.id, "u", "(11) 98888-7777");
+    const sent = mockSent.at(-1) as { templateName: string; bodyParams: string[]; buttonUrlParam?: string };
+    expect(sent.templateName).toBe("amser_agendamento_confirmado");
+    expect(sent.templateName).not.toBe("hello_world");
+    expect(sent.bodyParams).toHaveLength(4);
+    expect(sent.buttonUrlParam).toBe("teste");
   });
 });
 
