@@ -82,7 +82,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Searc
             <Input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple />
           </Field>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="rights" className="mt-0.5" /> As fotos são do meu negócio ou tenho autorização para usá-las.</label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="terms" required className="mt-0.5" /> Li e aceito os termos de uso e a política de privacidade.</label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="terms" required className="mt-0.5" /> <span>Li e aceito os <a href="/termos" target="_blank" className="underline">termos de uso</a> e a <a href="/privacidade" target="_blank" className="underline">política de privacidade</a>.</span></label>
           <SubmitButton className="w-full" pendingText="Criando sua página…">Criar conta grátis</SubmitButton>
         </form>
       </Card>

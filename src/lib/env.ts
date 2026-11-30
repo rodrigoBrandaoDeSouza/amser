@@ -18,6 +18,10 @@ const schema = z.object({
   // ID da configuração do "Login do Facebook para Empresas". O App Secret continua só no servidor.
   WHATSAPP_APP_ID: z.string().optional().default(""),
   WHATSAPP_ES_CONFIG_ID: z.string().optional().default(""),
+  // Dados da empresa nas páginas /privacidade e /termos (exigidas pela Meta na análise do app)
+  LEGAL_NAME: z.string().optional().default(""),
+  LEGAL_CNPJ: z.string().optional().default(""),
+  LEGAL_EMAIL: z.string().optional().default(""),
   STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default(".uploads"),
   // S3 ou Cloudflare R2 (R2: S3_ENDPOINT=https://<conta>.r2.cloudflarestorage.com, S3_REGION=auto)

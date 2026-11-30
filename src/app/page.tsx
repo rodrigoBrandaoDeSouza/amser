@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { companyInfo } from "@/components/LegalPage";
+
+export const dynamic = "force-dynamic"; // os dados da empresa vêm do .env do servidor
 
 const PILLARS = [
   {
@@ -16,6 +19,7 @@ const PILLARS = [
 ];
 
 export default function Home() {
+  const company = companyInfo();
   return (
     <main className="mx-auto max-w-4xl px-4 py-16">
       <nav className="mb-16 flex items-center justify-between">
@@ -41,6 +45,15 @@ export default function Home() {
           </div>
         ))}
       </div>
+      <footer className="mt-16 flex flex-wrap gap-x-4 gap-y-2 border-t border-zinc-200 pt-6 text-sm text-zinc-500">
+        <Link href="/privacidade" className="hover:underline">Política de Privacidade</Link>
+        <Link href="/termos" className="hover:underline">Termos de Uso</Link>
+        <span className="sm:ml-auto">
+          Amser é um produto da {company.name}
+          {company.cnpj && <> · CNPJ {company.cnpj}</>}
+          {company.email && <> · <a href={`mailto:${company.email}`} className="hover:underline">{company.email}</a></>}
+        </span>
+      </footer>
     </main>
   );
 }

@@ -154,6 +154,17 @@ export function ConnectWhatsappButton({
           }
           code.current = c;
           void finish();
+          // A Meta autorizou, mas a mensagem com o número (WA_EMBEDDED_SIGNUP) pode não vir:
+          // configuração do Login sem a variação "WhatsApp Embedded Signup" ou janela fechada antes do fim.
+          // Sem limite de tempo o botão ficaria "aguardando" para sempre.
+          setTimeout(() => {
+            if (!code.current || session.current) return;
+            code.current = null;
+            setState("idle");
+            setError(
+              "A Meta autorizou, mas não informou qual número foi escolhido. Conclua todas as etapas da janela (escolher o número e escanear o QR Code no app WhatsApp Business). Se a janela não mostrou essas etapas, a configuração do Login no app da Meta não é do tipo \"WhatsApp Embedded Signup\".",
+            );
+          }, 8000);
         },
         {
           config_id: configId,
