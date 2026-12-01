@@ -70,10 +70,12 @@ export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
   },
   {
     event: "waitlist_offer",
-    name: "amser_lista_de_espera",
-    body: "Boa notícia, {{1}}! Abriu um horário de {{2}} em {{4}}: {{3}}. Quem reservar primeiro garante a vaga.",
+    // v2: o texto anterior ("Boa notícia… Quem reservar primeiro garante a vaga") foi
+    // reclassificado pela Meta como MARKETING. Este responde ao pedido do cliente, sem apelo.
+    name: "amser_lista_de_espera_v2",
+    body: "Olá, {{1}}. Você entrou na lista de espera de {{2}} em {{4}} e pediu para ser avisado quando abrisse um horário. Há um horário disponível em {{3}}. A vaga fica com a primeira pessoa da lista que confirmar pelo botão abaixo.",
     quickReplies: [],
-    url: { text: "Reservar agora", path: "/w/" },
+    url: { text: "Ver horário", path: "/w/" },
   },
 ];
 
