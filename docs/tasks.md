@@ -76,5 +76,6 @@ Máquina de desenvolvimento Windows, Next numa instância e Postgres no Docker D
 ## Ajustes de usabilidade (13/11/2026)
 
 - **Mensagens automáticas** (`/painel/mensagens`): um lugar só para ligar e desligar cada mensagem, com prévia no estilo do WhatsApp, status na Meta, horários dos lembretes e da confirmação de presença, janela de envio e lista de espera. Desligar cancela também as mensagens que já estavam na fila. Essas opções saíram de Configurações e de Integrações.
+- **Resposta automática do WhatsApp** (`/painel/mensagens`): texto livre com nome, negócio e link de agendamento; sempre ou só fora do expediente; uma vez por contato a cada 12h a 7 dias (ADR 0017).
 - **Superadmin**: na ficha da empresa, conecta o WhatsApp (validação na Meta) e cria e sincroniza os templates. Serve para o onboarding feito pela equipe.
 - **Clientes**: botão "Novo cliente" (cadastro avulso com registro de consentimento) e troca de telefone na ficha. A troca é recusada se o número for de outro cliente; as mensagens na fila passam para o número novo.

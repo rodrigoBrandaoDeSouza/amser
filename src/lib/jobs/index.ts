@@ -9,6 +9,7 @@ import { runBillingCycle } from "../billing/service";
 import { refreshInstagramTokens } from "../instagram/service";
 import { applyRetention } from "../crm";
 import { purgeScheduledDeletions } from "../ops";
+import { purgeAutoReplyLog } from "../whatsapp/auto-reply";
 
 /** Expira reservas provisórias (Pix não pago), devolve crédito/cupom e oferece o horário à lista de espera. */
 export async function expireHolds(now = new Date()) {
@@ -101,6 +102,6 @@ export async function runAllJobs(now = new Date()) {
   const prospects = await purgeExpiredProspects(now);
   const deletions = await purgeScheduledDeletions(now);
   // Retenção LGPD: uma janela diária (06:00–06:10 UTC); idempotente se rodar mais de uma vez.
-  const retention = now.getUTCHours() === 6 && now.getUTCMinutes() < 10 ? await applyRetention(now) : 0;
+  const retention = now.getUTCHours() === 6 && now.getUTCMinutes() < 10 ? (await applyRetention(now)) + (await purgeAutoReplyLog(now)) : 0;
   return { holds, released, outbox, refunds, waitlist, billing, instagram, prospects, deletions, retention };
 }

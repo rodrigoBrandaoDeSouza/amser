@@ -31,6 +31,7 @@ const TENANT_MODELS = new Set<string>([
   "MessageTemplate",
   "MessageOutbox",
   "MessageUsage",
+  "WhatsappAutoReply",
   "Subscription",
   // Fase 2
   "TenantDomain",

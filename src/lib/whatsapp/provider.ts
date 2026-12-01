@@ -61,7 +61,8 @@ export type WebhookEvent =
       fromPhone: string | null;
       fromUserId: string | null;
       profileName: string | null;
-      type: "text" | "button" | "interactive" | "other";
+      /** "media": foto, áudio, vídeo, documento, figurinha, localização ou contato. "other": reação, sistema etc. */
+      type: "text" | "button" | "interactive" | "media" | "other";
       text: string;
       contextMessageId: string | null;
     }
@@ -239,6 +240,7 @@ export const metaWhatsappProvider: WhatsappProvider = {
 };
 
 type Json = Record<string, unknown>;
+const MEDIA_TYPES = new Set(["image", "audio", "video", "document", "sticker", "location", "contacts"]);
 
 /** Converte o payload do webhook da Meta em eventos tipados (sem efeitos colaterais). */
 export function parseMetaPayload(body: Json): WebhookEvent[] {
@@ -300,7 +302,7 @@ export function parseMetaPayload(body: Json): WebhookEvent[] {
           fromPhone: m.from ? `+${String(m.from).replace(/^\+/, "")}` : null,
           fromUserId: (m.from_user_id as string) ?? ((contact?.user_id as string) ?? null),
           profileName: ((contact?.profile as Json)?.name as string) ?? null,
-          type: type === "text" || type === "button" || type === "interactive" ? type : "other",
+          type: type === "text" || type === "button" || type === "interactive" ? type : MEDIA_TYPES.has(type) ? "media" : "other",
           text,
           contextMessageId: ((m.context as Json)?.id as string) ?? null,
         });

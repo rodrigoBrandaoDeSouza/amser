@@ -8,6 +8,7 @@ import { confirmPresence } from "../scheduling/booking";
 import { DEFAULT_TEMPLATES, QR_CONFIRM, QR_RESCHEDULE, isOptOutText, isQuickReply, templateCreatePayload } from "./templates";
 import { whatsappProvider, WhatsappSendError, type Credentials, type WebhookEvent } from "./provider";
 import { env } from "../env";
+import { maybeAutoReply } from "./auto-reply";
 import { randomInt } from "node:crypto";
 
 export function credentialsOf(conn: WhatsappConnection | null): Credentials {
@@ -256,8 +257,8 @@ export async function optOutCustomer(tenantId: string, phoneE164: string, source
 const STATUS_RANK: Record<string, number> = { pending: 0, sent: 1, delivered: 2, read: 3 };
 
 /** Processa o webhook da Meta (já com assinatura verificada). Idempotente. */
-export async function handleWhatsappEvents(events: WebhookEvent[]) {
-  const stats = { statuses: 0, messages: 0, optOuts: 0, confirmations: 0, templates: 0 };
+export async function handleWhatsappEvents(events: WebhookEvent[], now = new Date()) {
+  const stats = { statuses: 0, messages: 0, optOuts: 0, confirmations: 0, templates: 0, autoReplies: 0 };
   const provider = whatsappProvider();
   for (const ev of events) {
     if (ev.kind === "status") {
@@ -322,7 +323,10 @@ export async function handleWhatsappEvents(events: WebhookEvent[]) {
         await provider.sendText({ ...creds, toE164: ev.fromPhone, text: `Sem problemas! Escolha um novo horário por aqui: ${link}` }).catch(() => undefined);
       }
     }
-    // Outras mensagens: atendimento humano (chatbot é Fase 3).
+    // Outras mensagens: atendimento humano (chatbot é Fase 3), com a resposta automática da empresa, se ligada.
+    if ((ev.type === "text" || ev.type === "media") && (await maybeAutoReply(conn, { fromPhone: ev.fromPhone, profileName: ev.profileName }, now))) {
+      stats.autoReplies++;
+    }
   }
   return stats;
 }

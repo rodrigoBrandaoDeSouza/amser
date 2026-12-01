@@ -7,6 +7,7 @@ import { saveMessageSettings, MESSAGE_INFO } from "@/lib/messages";
 import { createCustomer, updateCustomer } from "@/lib/crm";
 import { redirect } from "next/navigation";
 import { AppError } from "@/lib/errors";
+import { saveAutoReplySettings } from "@/lib/whatsapp/auto-reply";
 
 export async function saveMessagesAction(fd: FormData) {
   const { user, tenant } = await requireTenantUser();
@@ -69,5 +70,19 @@ export async function updateCustomerFullAction(customerId: string, fd: FormData)
       user.id,
     );
     return "Cliente atualizado";
+  });
+}
+
+/** Resposta automática a quem escreve para o WhatsApp da empresa (ADR 0017). */
+export async function saveAutoReplyAction(fd: FormData) {
+  const { user, tenant } = await requireTenantUser();
+  await runAction("/painel/mensagens", async () => {
+    await saveAutoReplySettings(tenant.id, user.id, {
+      enabled: fd.get("autoReplyEnabled") === "on",
+      mode: str(fd, "autoReplyMode") === "outside_hours" ? "outside_hours" : "always",
+      text: String(fd.get("autoReplyText") ?? ""),
+      cooldownHours: int(fd, "autoReplyCooldownHours", 24),
+    });
+    return fd.get("autoReplyEnabled") === "on" ? "Resposta automática ligada" : "Resposta automática salva (desligada)";
   });
 }

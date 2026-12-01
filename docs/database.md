@@ -28,6 +28,7 @@ Fonte da verdade: [prisma/schema.prisma](../prisma/schema.prisma). Migrations em
 | `whatsapp_connections` | Uma por tenant; `encrypted_credentials` (AES-GCM); janela de envio. |
 | `message_templates` | Nome do template aprovado na Meta por evento. |
 | `message_outbox` | `idempotency_key` única; `status`, `attempts`, `scheduled_at`, `provider_message_id`. |
+| `whatsapp_auto_replies` | Último envio da resposta automática por contato (`contact_hash` = HMAC do número); apagado após 30 dias (ADR 0017). |
 | `message_usage` | Contagem mensal × franquia do plano. |
 | `plans`, `subscriptions` | Cobrança automatizada fica para a Fase 2. |
 | `audit_logs` | Ações administrativas e sensíveis (sem dados pessoais completos). |

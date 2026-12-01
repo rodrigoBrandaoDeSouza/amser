@@ -5,6 +5,8 @@ import { audit } from "./audit";
 import { isValidTime } from "./time";
 import { whatsappProvider } from "./whatsapp/provider";
 import { DEFAULT_TEMPLATES, OPT_OUT_FOOTER, definitionFor } from "./whatsapp/templates";
+import { bookingLink } from "./whatsapp/auto-reply";
+import { DEFAULT_AUTO_REPLY, type AutoReplyMode } from "./whatsapp/auto-reply-text";
 
 /**
  * Configuração das mensagens automáticas de uma empresa, num lugar só:
@@ -33,10 +35,11 @@ export interface MessageSettings {
 
 export async function getMessageSettings(tenantId: string) {
   const db = tenantDb(tenantId);
-  const [tenant, templates, conn] = await Promise.all([
+  const [tenant, templates, conn, autoRepliesWeek] = await Promise.all([
     prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } }),
     db.messageTemplate.findMany({}),
     db.whatsappConnection.findFirst({}),
+    db.whatsappAutoReply.count({ where: { lastSentAt: { gte: new Date(Date.now() - 7 * 86400_000) } } }),
   ]);
   const tpl = (e: MessageEvent) => templates.find((t) => t.eventType === e);
   return {
@@ -54,7 +57,17 @@ export async function getMessageSettings(tenantId: string) {
     sendWindowStart: conn?.sendWindowStart ?? "08:00",
     sendWindowEnd: conn?.sendWindowEnd ?? "21:00",
     connected: conn?.status === "connected",
+    coexistence: conn?.onboarding === "coexistence",
     tenantName: tenant.name,
+    bookingLink: bookingLink(tenant.slug),
+    autoReply: {
+      enabled: conn?.autoReplyEnabled ?? false,
+      mode: (conn?.autoReplyMode === "outside_hours" ? "outside_hours" : "always") as AutoReplyMode,
+      text: conn?.autoReplyText ?? DEFAULT_AUTO_REPLY,
+      cooldownHours: conn?.autoReplyCooldownHours ?? 24,
+      /** Pessoas diferentes que receberam a resposta nos últimos 7 dias. */
+      sentLastWeek: autoRepliesWeek,
+    },
   };
 }
 

@@ -6,6 +6,8 @@ import { classifyMetaError, mockOnboardingCalls, mockSent, mockWhatsappFailNext,
 import { decryptJson } from "@/lib/crypto";
 import { completeEmbeddedSignup, handleWhatsappEvents, provisionTemplates, saveAndTestConnection, sendTestMessage } from "@/lib/whatsapp/service";
 import { DEFAULT_TEMPLATES, isOptOutText, templateCreatePayload } from "@/lib/whatsapp/templates";
+import { saveAutoReplySettings } from "@/lib/whatsapp/auto-reply";
+import { renderAutoReply } from "@/lib/whatsapp/auto-reply-text";
 import { NOW, at, customer, makeTenant, resetDb } from "./helpers";
 
 beforeEach(resetDb);
@@ -235,5 +237,83 @@ describe("cadastro integrado da Meta (Embedded Signup) e coexistência", () => {
     const history = webhook({ history: [{ metadata: { phase: 0 }, threads: [{ id: "5511988887777", messages: [{ id: "wamid.h", type: "text", text: { body: "conversa antiga" } }] }] }] }, "history");
     const contacts = webhook({ state_sync: [{ type: "contact", contact: { full_name: "Carla", phone_number: "5511988887777" }, action: "add" }] }, "smb_app_state_sync");
     for (const p of [echo, history, contacts]) expect(parseMetaPayload(p)).toEqual([]);
+  });
+});
+
+describe("resposta automática", () => {
+  const incoming = (id: string, extra: object = { type: "text", text: { body: "Oi, queria marcar" } }, from = "5511977776666") =>
+    webhook({ contacts: [{ profile: { name: "Júlia Prado" }, wa_id: from }], messages: [{ from, id, ...extra }] });
+  const texts = () => mockSent.filter((m): m is Extract<typeof m, { text: string }> => "text" in m);
+  const turnOn = (tenantId: string, over: Partial<Parameters<typeof saveAutoReplySettings>[2]> = {}) =>
+    saveAutoReplySettings(tenantId, "u", { enabled: true, mode: "always", text: "Oi, {nome}! Aqui é {negocio}. Agende: {link}", cooldownHours: 24, ...over });
+
+  it("desligada não responde; ligada responde uma vez por intervalo, com nome, negócio e link", async () => {
+    const T = await connected();
+    mockSent.length = 0;
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR0")), at("10:00"));
+    expect(texts()).toHaveLength(0);
+
+    await turnOn(T.tenant.id);
+    const s1 = await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR1")), at("10:00"));
+    expect(s1.autoReplies).toBe(1);
+    expect(texts()[0]).toMatchObject({ toE164: "+5511977776666", text: `Oi, Júlia! Aqui é ${T.tenant.name}. Agende: http://localhost:3000/${T.tenant.slug}` });
+
+    // Mesma conversa: não repete (nem com a mesma mensagem reenviada pela Meta).
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR1")), at("10:01"));
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR2", { type: "audio", audio: { id: "m1" } })), at("15:00"));
+    expect(texts()).toHaveLength(1);
+    // Passado o intervalo, responde de novo; outro contato recebe independentemente.
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR3")), new Date(at("10:00").getTime() + 25 * 3600_000));
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.AR4", undefined, "5511955554444")), at("10:05"));
+    expect(texts()).toHaveLength(3);
+
+    // Só o HMAC do número fica guardado, nunca o número.
+    const rows = await prisma.whatsappAutoReply.findMany({});
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.contactHash).not.toMatch(/5511977776666|5511955554444/);
+  });
+
+  it("não responde a 'SAIR', botão, reação nem a quem saiu das mensagens automáticas", async () => {
+    const T = await connected();
+    await turnOn(T.tenant.id);
+    mockSent.length = 0;
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.R1", { type: "reaction", reaction: { emoji: "👍", message_id: "x" } })), at("10:00"));
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.R2", { type: "button", button: { text: "Confirmo presença" }, context: { id: "nada" } })), at("10:00"));
+    expect(texts()).toHaveLength(0);
+
+    await createBooking({ tenant: T.tenant, serviceId: T.service.id, professionalId: null, startsAt: at("10:00", "2030-01-10").toISOString(), customer: customer("11977776666"), source: "public", now: NOW });
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.R3", { type: "text", text: { body: "SAIR" } })), at("10:00"));
+    expect(texts()).toHaveLength(1); // só a confirmação do "SAIR"
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.R4")), at("10:30"));
+    expect(texts()).toHaveLength(1);
+  });
+
+  it("'só fora do expediente' usa os horários da equipe e os bloqueios para todos", async () => {
+    const T = await connected();
+    await turnOn(T.tenant.id, { mode: "outside_hours", cooldownHours: 12 });
+    mockSent.length = 0;
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.H1")), at("10:00")); // equipe atendendo
+    expect(texts()).toHaveLength(0);
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.H2")), at("20:00")); // fora do expediente
+    expect(texts()).toHaveLength(1);
+
+    // Feriado (bloqueio para todos) no horário comercial de outro dia: fechado → responde.
+    await prisma.scheduleException.create({ data: { tenantId: T.tenant.id, professionalId: null, startsAt: at("00:00", "2030-01-09"), endsAt: at("23:59", "2030-01-09"), type: "holiday" } });
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.H3")), at("11:00", "2030-01-09"));
+    expect(texts()).toHaveLength(2);
+    // Só uma profissional de férias: a outra atende → não responde.
+    await prisma.scheduleException.create({ data: { tenantId: T.tenant.id, professionalId: T.pros[0].id, startsAt: at("00:00", "2030-01-10"), endsAt: at("23:59", "2030-01-10"), type: "vacation" } });
+    await handleWhatsappEvents(parseMetaPayload(incoming("wamid.H4")), at("11:00", "2030-01-10"));
+    expect(texts()).toHaveLength(2);
+  });
+
+  it("validação ao salvar e texto sem nome do perfil", async () => {
+    const T = await connected();
+    await expect(turnOn(T.tenant.id, { text: "  " })).rejects.toMatchObject({ code: "validation" });
+    await expect(turnOn(T.tenant.id, { text: "x".repeat(701) })).rejects.toMatchObject({ code: "validation" });
+    await expect(turnOn(T.tenant.id, { cooldownHours: 1 })).rejects.toMatchObject({ code: "validation" });
+    await saveAutoReplySettings(T.tenant.id, "u", { enabled: false, mode: "always", text: "", cooldownHours: 24 });
+    expect(renderAutoReply("Oi, {nome}! Agende: {link}", { profileName: "🌸✨", business: "B", link: "L" })).toBe("Oi! Agende: L");
+    expect(renderAutoReply("Olá {nome}, tudo bem?", { profileName: null, business: "B", link: "L" })).toBe("Olá, tudo bem?");
   });
 });

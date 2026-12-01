@@ -198,6 +198,7 @@ model Tenant {
   appointments        Appointment[]
   paymentConnections  PaymentConnection[]
   whatsappConnections WhatsappConnection[]
+  whatsappAutoReplies WhatsappAutoReply[]
   subscriptions       Subscription[]
   domains             TenantDomain[]
   coupons             Coupon[]
@@ -503,30 +504,50 @@ model WebhookEvent {
 }
 
 model WhatsappConnection {
-  id                   String           @id @default(cuid())
-  tenantId             String           @unique @map("tenant_id")
-  tenant               Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  provider             String
-  phoneNumberId        String?          @map("phone_number_id")
-  displayPhone         String?          @map("display_phone")
-  encryptedCredentials String?          @map("encrypted_credentials")
-  status               ConnectionStatus @default(pending)
-  sendWindowStart      String           @default("08:00") @map("send_window_start")
-  sendWindowEnd        String           @default("21:00") @map("send_window_end")
-  wabaId               String?          @map("waba_id")
-  verifiedName         String?          @map("verified_name")
-  qualityRating        String?          @map("quality_rating")
-  lastCheckedAt        DateTime?        @map("last_checked_at") @db.Timestamptz(3)
-  lastError            String?          @map("last_error")
+  id                     String           @id @default(cuid())
+  tenantId               String           @unique @map("tenant_id")
+  tenant                 Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider               String
+  phoneNumberId          String?          @map("phone_number_id")
+  displayPhone           String?          @map("display_phone")
+  encryptedCredentials   String?          @map("encrypted_credentials")
+  status                 ConnectionStatus @default(pending)
+  sendWindowStart        String           @default("08:00") @map("send_window_start")
+  sendWindowEnd          String           @default("21:00") @map("send_window_end")
+  wabaId                 String?          @map("waba_id")
+  verifiedName           String?          @map("verified_name")
+  qualityRating          String?          @map("quality_rating")
+  lastCheckedAt          DateTime?        @map("last_checked_at") @db.Timestamptz(3)
+  lastError              String?          @map("last_error")
   /// Como foi conectado: "manual" (IDs + token), "embedded" (cadastro integrado da Meta, número só na API)
   /// ou "coexistence" (cadastro integrado com o número que continua no app WhatsApp Business). ADR 0015.
-  onboarding           String           @default("manual")
-  metaBusinessId       String?          @map("meta_business_id")
+  onboarding             String           @default("manual")
+  metaBusinessId         String?          @map("meta_business_id")
   /// Coexistência: quando pedimos à Meta a sincronização (obrigatória em até 24h após conectar).
-  coexistenceSyncAt    DateTime?        @map("coexistence_sync_at") @db.Timestamptz(3)
-  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  coexistenceSyncAt      DateTime?        @map("coexistence_sync_at") @db.Timestamptz(3)
+  /// Resposta automática a quem escreve para o número (texto livre na janela de 24h; ADR 0017).
+  autoReplyEnabled       Boolean          @default(false) @map("auto_reply_enabled")
+  /// "always" = sempre; "outside_hours" = só fora do horário de atendimento da equipe.
+  autoReplyMode          String           @default("always") @map("auto_reply_mode")
+  autoReplyText          String?          @map("auto_reply_text")
+  /// A mesma pessoa recebe a resposta no máximo uma vez a cada N horas.
+  autoReplyCooldownHours Int              @default(24) @map("auto_reply_cooldown_hours")
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("whatsapp_connections")
+}
+
+/// Quando cada contato recebeu a resposta automática (só para não repetir).
+/// Guarda o HMAC do número, não o número; apagado após 30 dias (ADR 0017).
+model WhatsappAutoReply {
+  tenantId    String   @map("tenant_id")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contactHash String   @map("contact_hash")
+  lastSentAt  DateTime @map("last_sent_at") @db.Timestamptz(3)
+
+  @@id([tenantId, contactHash])
+  @@index([lastSentAt])
+  @@map("whatsapp_auto_replies")
 }
 
 model MessageTemplate {

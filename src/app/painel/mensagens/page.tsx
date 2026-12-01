@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { flashParams, type SearchParams } from "@/lib/actions";
 import { getMessageSettings, previewMessage } from "@/lib/messages";
 import { saveMessagesAction } from "../actions-mensagens";
+import { AutoReplyEditor } from "./AutoReplyEditor";
 
 const STATUS_TONE = (s: string | null) => (s === "APPROVED" ? "green" : s === "PENDING" || s === "IN_APPEAL" ? "amber" : !s || s === "UNKNOWN" ? "zinc" : "red");
 const STATUS_TEXT = (s: string | null) =>
@@ -30,6 +31,10 @@ export default async function MessagesPage({ searchParams }: { searchParams: Sea
           <Link href="/painel/integracoes" className="font-medium underline">Conectar número</Link>
         </div>
       )}
+
+      <div className="mb-6">
+        <AutoReplyEditor initial={s.autoReply} business={s.tenantName} link={s.bookingLink} coexistence={s.coexistence} />
+      </div>
 
       <form action={saveMessagesAction} className="space-y-6">
         <Card title="Quais mensagens enviar">
