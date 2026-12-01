@@ -54,6 +54,7 @@ test("reserva sem sinal na barbearia (até 5 passos) e gestão do agendamento", 
   await page.screenshot({ path: `test-results/telas/${info.project.name}-agendado.png`, fullPage: true });
   await page.getByRole("button", { name: "Confirmar presença" }).click();
   await expect(page.getByText("Presença confirmada")).toBeVisible();
+  await expect(page.getByRole("status").first()).toHaveText("Confirmado");
 });
 
 test("reserva com sinal Pix no Studio Ana, cupom e pagamento simulado", async ({ page }, info) => {

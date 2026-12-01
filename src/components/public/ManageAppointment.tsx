@@ -91,7 +91,11 @@ export function ManageAppointment(props: {
     return () => clearInterval(id);
   }, [props.pix, status]);
 
-  async function act(body: object, done: string) {
+  // O status vem do servidor; após confirmar/cancelar/remarcar o router.refresh() traz o novo.
+  // Sem isto o título ficava em "Agendado" mesmo com a ação gravada.
+  useEffect(() => setStatus(props.status), [props.status]);
+
+  async function act(body: object, done: string, next?: string) {
     setBusy(true);
     setMsg(null);
     try {
@@ -108,6 +112,7 @@ export function ManageAppointment(props: {
       if (j.creditedCents > 0) parts.push(`${brl(j.creditedCents)} viraram crédito para o seu próximo agendamento.`);
       if (j.refundCents > 0) parts.push(`${brl(j.refundCents)} serão devolvidos no seu Pix.`);
       setMsg(parts.join(" "));
+      if (next) setStatus(next);
       setMode("view");
       router.refresh();
     } catch (e) {
@@ -171,7 +176,7 @@ export function ManageAppointment(props: {
       {active && mode === "view" && (
         <div className="space-y-3">
           {status === "pendente" && !props.confirmedPresence && (
-            <button type="button" disabled={busy} aria-busy={busy || undefined} className="pub-btn inline-flex w-full items-center justify-center gap-2 px-4 py-3 font-semibold" onClick={() => act({ action: "confirm" }, "Presença confirmada. Até lá!")}>
+            <button type="button" disabled={busy} aria-busy={busy || undefined} className="pub-btn inline-flex w-full items-center justify-center gap-2 px-4 py-3 font-semibold" onClick={() => act({ action: "confirm" }, "Presença confirmada. Até lá!", "confirmado")}>
               {busy && <Spinner />}
               {busy ? "Confirmando…" : "Confirmar presença"}
             </button>
@@ -213,7 +218,7 @@ export function ManageAppointment(props: {
             <button type="button" className="pub-btn px-3 py-2 text-sm" data-variant="outline" onClick={() => setMode("view")}>
               Voltar
             </button>
-            <button type="button" disabled={busy} aria-busy={busy || undefined} className="pub-btn inline-flex items-center justify-center gap-2 px-3 py-2 text-sm" onClick={() => act({ action: "cancel" }, "Agendamento cancelado.")}>
+            <button type="button" disabled={busy} aria-busy={busy || undefined} className="pub-btn inline-flex items-center justify-center gap-2 px-3 py-2 text-sm" onClick={() => act({ action: "cancel" }, "Agendamento cancelado.", "cancelado")}>
               {busy && <Spinner />}
               {busy ? "Cancelando…" : "Confirmar cancelamento"}
             </button>
