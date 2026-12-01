@@ -3,6 +3,7 @@ import { getPublicTenant } from "@/lib/public";
 import { joinWaitlist } from "@/lib/waitlist";
 import { Errors } from "@/lib/errors";
 import { errorResponse, json, limit } from "@/lib/http";
+import { parseCustomer, publicFormError } from "@/lib/customers";
 
 const Body = z.object({
   serviceId: z.string().min(1).max(40),
@@ -19,11 +20,13 @@ const Body = z.object({
 
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    limit(req, "waitlist", 6, 10 * 60_000);
+    limit(req, "waitlist-any", 40, 10 * 60_000);
     const tenant = await getPublicTenant((await params).slug);
     if (!tenant) throw Errors.notFound("Página");
     const parsed = Body.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) throw Errors.validation("Dados inválidos");
+    if (!parsed.success) throw Errors.validation(publicFormError(parsed.error.issues));
+    parseCustomer(parsed.data.customer);
+    limit(req, "waitlist", 6, 10 * 60_000);
     await joinWaitlist({ tenant, ...parsed.data });
     return json({ ok: true }, { status: 201 });
   } catch (err) {

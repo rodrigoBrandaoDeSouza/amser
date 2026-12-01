@@ -10,6 +10,18 @@ export interface CustomerInput {
   consentWhatsapp: boolean;
 }
 
+/**
+ * Mensagem do formulário público a partir do erro de formato (zod): diz qual
+ * campo corrigir, em vez de um "Dados inválidos" genérico.
+ */
+export function publicFormError(issues: { path: PropertyKey[] }[]) {
+  const field = issues[0]?.path.at(-1);
+  if (field === "name") return "Informe seu nome";
+  if (field === "phone") return "Telefone inválido. Use DDD + número.";
+  if (field === "email") return "E-mail inválido. Confira ou deixe em branco.";
+  return "Não foi possível ler o agendamento. Recarregue a página e tente de novo.";
+}
+
 /** Valida e normaliza dados do cliente final. */
 export function parseCustomer(input: CustomerInput) {
   const name = input.name.trim();
@@ -17,7 +29,7 @@ export function parseCustomer(input: CustomerInput) {
   const phone = normalizePhoneBR(input.phone);
   if (!phone) throw Errors.validation("Telefone inválido. Use DDD + número.");
   const email = input.email?.trim() || null;
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Errors.validation("E-mail inválido");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Errors.validation("E-mail inválido. Confira ou deixe em branco.");
   return { name, phone, email, consentWhatsapp: input.consentWhatsapp };
 }
 

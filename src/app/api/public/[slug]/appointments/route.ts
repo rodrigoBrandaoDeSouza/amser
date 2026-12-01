@@ -5,6 +5,7 @@ import { Errors } from "@/lib/errors";
 import { errorResponse, json, limit } from "@/lib/http";
 import { normalizePhoneBR } from "@/lib/format";
 import { rateLimit } from "@/lib/rate-limit";
+import { parseCustomer, publicFormError } from "@/lib/customers";
 
 const Body = z.object({
   serviceId: z.string().min(1).max(40),
@@ -22,12 +23,16 @@ const Body = z.object({
 
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
-    limit(req, "booking", 10, 10 * 60_000);
+    // Teto largo para qualquer chamada; o limite apertado só conta tentativas com
+    // dados válidos (quem corrige um telefone digitado errado não fica bloqueado).
+    limit(req, "booking-any", 60, 10 * 60_000);
     const { slug } = await params;
     const tenant = await getPublicTenant(slug);
     if (!tenant) throw Errors.notFound("Página");
     const parsed = Body.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) throw Errors.validation("Dados inválidos");
+    if (!parsed.success) throw Errors.validation(publicFormError(parsed.error.issues));
+    parseCustomer(parsed.data.customer);
+    limit(req, "booking", 10, 10 * 60_000);
     const phone = normalizePhoneBR(parsed.data.customer.phone);
     if (phone && !rateLimit(`booking-phone:${tenant.id}:${phone}`, 5, 60 * 60_000)) throw Errors.rateLimited();
 
