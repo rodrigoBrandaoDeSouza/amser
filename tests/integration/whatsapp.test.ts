@@ -28,6 +28,11 @@ describe("templates padrão (regras da Meta)", () => {
       expect(d.body.trim().startsWith("{{")).toBe(false);
       expect(d.body.trim().endsWith("}}")).toBe(false);
       expect(d.body.length).toBeLessThanOrEqual(1024);
+      // A Meta recusa (INVALID_FORMAT) texto curto demais para o número de variáveis. Limite nosso,
+      // calibrado: o lembrete recusado tinha 8 palavras para 4 variáveis; o menor aceito, 12.
+      const vars = d.body.match(/\{\{\d+\}\}/g)?.length ?? 0;
+      const words = d.body.replace(/\{\{\d+\}\}/g, "").split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
+      expect(words).toBeGreaterThanOrEqual(vars * 2 + 2);
       const p = templateCreatePayload(d) as { components: { type: string; text?: string; buttons?: { type: string; url?: string; example?: string[]; text: string }[] }[] };
       const footer = p.components.find((c) => c.type === "FOOTER")!;
       expect(footer.text!.length).toBeLessThanOrEqual(60);

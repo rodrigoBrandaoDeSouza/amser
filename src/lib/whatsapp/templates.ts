@@ -40,8 +40,10 @@ export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
   },
   {
     event: "reminder",
-    name: "amser_lembrete",
-    body: "Lembrete: {{1}}, seu horário de {{2}} em {{4}} é {{3}}. Até lá!",
+    // v2: o "amser_lembrete" curto (4 variáveis em ~10 palavras) foi recusado por INVALID_FORMAT;
+    // nome recusado não pode ser recriado, por isso o sufixo.
+    name: "amser_lembrete_v2",
+    body: "Olá, {{1}}! Passando para lembrar do seu horário de {{2}} em {{4}}, marcado para {{3}}. Se precisar remarcar ou cancelar, use o botão abaixo. Até lá!",
     quickReplies: [],
     url: { text: "Ver agendamento", path: "/a/" },
   },
