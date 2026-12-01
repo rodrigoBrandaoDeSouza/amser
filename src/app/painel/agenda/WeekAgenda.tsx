@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { tenantDb } from "@/lib/db";
-import { Card, PageHeader, STATUS_LABEL } from "@/components/ui";
+import { STATUS_LABEL } from "@/components/ui";
+import { Icon } from "@/components/nav/icons";
 import { dayBounds } from "@/lib/scheduling/availability";
 import { addDays, formatTime, weekdayOf } from "@/lib/time";
 
 const WD = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+// Mesma leitura de cor da agenda do dia: faixa à esquerda pelo status.
 const TONE: Record<string, string> = {
-  aguardando_sinal: "border-amber-300 bg-amber-50",
-  pendente: "border-blue-200 bg-blue-50",
-  confirmado: "border-emerald-300 bg-emerald-50",
-  concluido: "border-zinc-200 bg-zinc-50 text-zinc-500",
-  nao_compareceu: "border-red-200 bg-red-50 text-red-800",
-  cancelado: "border-zinc-200 bg-white text-zinc-400 line-through",
+  aguardando_sinal: "border-honey bg-honey-wash",
+  pendente: "border-plum bg-plum-wash",
+  confirmado: "border-mint bg-mint-wash",
+  concluido: "border-line bg-paper text-ink-soft",
+  nao_compareceu: "border-alert bg-alert-wash text-alert",
+  cancelado: "border-line bg-white text-ink-faint line-through",
 };
 
 /** Agenda semanal (§12): 7 colunas, segunda a domingo, com todos os profissionais filtrados. */
@@ -39,49 +41,67 @@ export async function WeekAgenda(props: { tenantId: string; tz: string; date: st
 
   return (
     <>
-      <PageHeader
-        title={props.title}
-        subtitle={`${range} · ${active} agendamento(s)`}
-        actions={
-          <div className="flex items-center gap-2 text-sm">
-            <Link className="rounded-lg border bg-white px-3 py-2" href={q(addDays(monday, -7))}>←</Link>
-            <Link className="rounded-lg border bg-white px-3 py-2" href={q(today)}>Esta semana</Link>
-            <Link className="rounded-lg border bg-white px-3 py-2" href={q(addDays(monday, 7))}>→</Link>
-          </div>
-        }
-      />
-      <Card>
-        <div className="-mx-4 overflow-x-auto sm:mx-0">
-          <div className="grid min-w-[900px] grid-cols-7 gap-2">
-            {days.map((d) => {
-              const b = dayBounds(d, tz);
-              const list = appts.filter((a) => a.startsAt >= b.start && a.startsAt < b.end);
-              const dayBlocks = blocks.filter((x) => x.startsAt < b.end && x.endsAt > b.start && (!x.professionalId || proName.has(x.professionalId)));
-              return (
-                <div key={d} className={`min-h-48 rounded-lg border p-2 ${d === today ? "border-zinc-900" : "border-zinc-200"}`}>
-                  <Link href={`/painel/agenda?data=${d}${unitFilter ? `&unidade=${unitFilter}` : ""}`} className="mb-2 block text-xs font-semibold hover:underline">
-                    {WD[weekdayOf(d)]} {d.slice(8)}/{d.slice(5, 7)}
-                  </Link>
-                  {dayBlocks.map((x) => (
-                    <div key={x.id} className="mb-1 rounded bg-zinc-100 px-1.5 py-1 text-[11px] text-zinc-600">
-                      🚫 {formatTime(x.startsAt, tz)}–{formatTime(x.endsAt, tz)} {x.professionalId ? proName.get(x.professionalId) : "todos"}
-                    </div>
-                  ))}
-                  <ul className="space-y-1">
-                    {list.map((a) => (
-                      <li key={a.id} className={`rounded border px-1.5 py-1 text-[11px] leading-tight ${TONE[a.status] ?? ""}`} title={STATUS_LABEL[a.status]?.label}>
-                        <div className="font-semibold tabular-nums">{formatTime(a.startsAt, tz)} {a.customer.name.split(" ")[0]}</div>
-                        <div className="truncate">{a.service.name}</div>
-                        {!onlyPro && pros.length > 1 && <div className="truncate opacity-70">{proName.get(a.professionalId)}</div>}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
+      <div className="mb-4 flex items-center gap-2">
+        <Link href={q(addDays(monday, -7))} aria-label="Semana anterior" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white">
+          <Icon name="chevron-left" className="size-5" />
+        </Link>
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="text-lg font-bold tracking-tight">{props.title}</h1>
+          <p className="truncate text-sm text-ink-soft">{range} · {active === 1 ? "1 horário" : `${active} horários`}</p>
         </div>
-      </Card>
+        <Link href={q(addDays(monday, 7))} aria-label="Próxima semana" className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white">
+          <Icon name="chevron-right" className="size-5" />
+        </Link>
+      </div>
+      {!days.includes(today) && (
+        <Link href={q(today)} className="mb-4 flex min-h-11 items-center justify-center rounded-xl border border-line bg-white text-sm font-semibold">Voltar para esta semana</Link>
+      )}
+
+      {/* Celular: dias empilhados. Computador: 7 colunas. */}
+      <ol className="space-y-2 lg:grid lg:grid-cols-7 lg:gap-2 lg:space-y-0">
+        {days.map((d) => {
+          const b = dayBounds(d, tz);
+          const list = appts.filter((a) => a.startsAt >= b.start && a.startsAt < b.end);
+          const dayBlocks = blocks.filter((x) => x.startsAt < b.end && x.endsAt > b.start && (!x.professionalId || proName.has(x.professionalId)));
+          const isToday = d === today;
+          const empty = !list.length && !dayBlocks.length;
+          return (
+            <li key={d} className={`rounded-2xl bg-white p-3 ring-1 lg:min-h-48 ${isToday ? "ring-2 ring-polish" : "ring-line"}`}>
+              <Link
+                href={`/painel/agenda?data=${d}${unitFilter ? `&unidade=${unitFilter}` : ""}`}
+                className={`flex min-h-9 items-center justify-between gap-2 text-[15px] font-bold lg:text-sm ${empty ? "text-ink-faint" : ""}`}
+              >
+                <span>
+                  {WD[weekdayOf(d)]} {d.slice(8)}/{d.slice(5, 7)}
+                  {isToday && <span className="ml-1.5 text-polish">hoje</span>}
+                </span>
+                <span className="text-sm font-medium text-ink-faint lg:hidden">{empty ? "livre" : `${list.length} ›`}</span>
+              </Link>
+              {dayBlocks.map((x) => (
+                <div key={x.id} className="mt-1 rounded-lg bg-paper px-2 py-1 text-xs text-ink-soft">
+                  <span className="time">{formatTime(x.startsAt, tz)}–{formatTime(x.endsAt, tz)}</span> bloqueado · {x.professionalId ? proName.get(x.professionalId) : "todos"}
+                </div>
+              ))}
+              {list.length > 0 && (
+                <ul className="mt-1 space-y-1">
+                  {list.map((a) => (
+                    <li key={a.id} className={`flex gap-2 rounded-lg border-l-[3px] px-2 py-1.5 text-sm leading-tight lg:block lg:text-xs ${TONE[a.status] ?? ""}`} title={STATUS_LABEL[a.status]?.label}>
+                      <span className="time w-11 shrink-0 font-bold">{formatTime(a.startsAt, tz)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{a.customer.name.split(" ")[0]}</span>
+                        <span className="block truncate opacity-75">
+                          {a.service.name}
+                          {!onlyPro && pros.length > 1 ? ` · ${proName.get(a.professionalId)}` : ""}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </>
   );
 }

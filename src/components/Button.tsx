@@ -48,12 +48,12 @@ export function Button({
       disabled={busy || (isSubmit && pending) || props.disabled}
       aria-busy={busy || undefined}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[15px] font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:text-sm",
         busy && "disabled:opacity-80",
-        variant === "primary" && "bg-zinc-900 text-white hover:bg-zinc-700",
-        variant === "secondary" && "border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50",
-        variant === "danger" && "border border-red-200 bg-white text-red-700 hover:bg-red-50",
-        variant === "ghost" && "text-zinc-700 hover:bg-zinc-100",
+        variant === "primary" && "bg-plum text-white hover:bg-plum-deep",
+        variant === "secondary" && "border border-line bg-white text-ink hover:bg-paper",
+        variant === "danger" && "border border-alert/25 bg-white text-alert hover:bg-alert-wash",
+        variant === "ghost" && "text-ink-soft hover:bg-plum-wash hover:text-ink",
         className,
       )}
     >

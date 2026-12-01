@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { requireTenantUser } from "@/lib/auth/session";
-import { Card, Flash, PageHeader, Stat, StatusBadge, Button, Badge } from "@/components/ui";
+import { Card, Flash, StatusBadge, Button, Badge } from "@/components/ui";
+import { Icon } from "@/components/nav/icons";
 import { flashParams, type SearchParams } from "@/lib/actions";
 import { noShowMetrics, messageUsage, currentPeriod } from "@/lib/metrics";
 import { formatBRL, maskPhone } from "@/lib/format";
@@ -11,23 +12,27 @@ import { formatTime, localDate } from "@/lib/time";
 import { env } from "@/lib/env";
 import { markRefundedAction, publishPageAction } from "./actions";
 
+const ACTIVE = ["aguardando_sinal", "pendente", "confirmado"];
+
 export default async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   const { user, tenant, db } = await requireTenantUser({ allowStaff: true });
   if (user.role === "staff") redirect("/painel/agenda");
   const { ok, erro } = await flashParams(searchParams);
   const tz = tenant.timezone;
-  const today = dayBounds(localDate(new Date(), tz), tz);
+  const now = new Date();
+  const todayIso = localDate(now, tz);
+  const today = dayBounds(todayIso, tz);
   const period = currentPeriod(tz);
 
   const [todayAppts, metrics, usage, unconfirmed, refunds, checklist] = await Promise.all([
     db.appointment.findMany({
       where: { startsAt: { gte: today.start, lt: today.end }, status: { in: ["aguardando_sinal", "pendente", "confirmado", "concluido", "nao_compareceu"] } },
-      include: { customer: true, service: true, professional: true },
+      include: { customer: true, service: true, professional: true, payments: true },
       orderBy: { startsAt: "asc" },
     }),
     noShowMetrics(tenant.id, period, tz),
     messageUsage(tenant.id),
-    db.appointment.count({ where: { status: "pendente", confirmedPresenceAt: null, presenceDeadlineAt: { lt: new Date() }, startsAt: { gt: new Date() } } }),
+    db.appointment.count({ where: { status: "pendente", confirmedPresenceAt: null, presenceDeadlineAt: { lt: now }, startsAt: { gt: now } } }),
     db.payment.findMany({ where: { needsRefund: true, refundedAt: null }, include: { appointment: { include: { customer: true } } } }),
     Promise.all([
       db.tenantBranding.count({ where: { status: "published" } }),
@@ -41,101 +46,176 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
   const qr = tenant.status === "active" ? await QRCode.toDataURL(publicUrl, { margin: 1, width: 160 }) : null;
   const usagePct = Math.round(usage.ratio * 100);
 
+  // Em andamento ou o próximo que ainda não começou.
+  const open = todayAppts.filter((a) => ACTIVE.includes(a.status) && a.endsAt > now);
+  const next = open[0];
+  const later = open.slice(1);
+  const done = todayAppts.filter((a) => !open.includes(a)).length;
+  const nextIsNow = next && next.startsAt <= now;
+  const nextPaid = next?.payments.find((p) => ["paid", "applied", "retained"].includes(p.status));
+
+  const dayLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(now);
+  const alerts = unconfirmed + refunds.length;
+
   return (
     <>
-      <PageHeader title={`Olá, ${user.name.split(" ")[0]}`} subtitle="Resumo do seu negócio" />
+      <div className="mb-5">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Olá, {user.name.split(" ")[0]}</h1>
+        <p className="text-[15px] text-ink-soft">{dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}</p>
+      </div>
       <Flash ok={ok} erro={erro} />
 
       {tenant.status !== "active" && (
-        <Card title="Falta pouco para publicar sua página" className="mb-6 border-amber-200 bg-amber-50/40">
-          <ul className="mb-4 space-y-1 text-sm">
+        <Card title="Falta pouco para publicar sua página" className="mb-5 border-honey/30 bg-honey-wash/40">
+          <ul className="mb-4 space-y-1">
             {[
               [hasTheme, "Tema da marca publicado", "/painel/marca"],
               [hasServices, "Serviço ativo com profissional", "/painel/servicos"],
-              [hasHours, "Jornada de trabalho definida", "/painel/equipe"],
+              [hasHours, "Horário de trabalho definido", "/painel/equipe"],
               [hasWhatsapp, "WhatsApp conectado (recomendado)", "/painel/integracoes"],
-            ].map(([done, label, href]) => (
+            ].map(([isDone, label, href]) => (
               <li key={String(label)}>
-                {done ? "✅" : "⬜"} <Link href={String(href)} className="hover:underline">{String(label)}</Link>
+                <Link href={String(href)} className="flex min-h-11 items-center gap-3 text-[15px]">
+                  <span className={"flex size-6 items-center justify-center rounded-full " + (isDone ? "bg-mint text-white" : "border-2 border-line bg-white")}>
+                    {isDone && <Icon name="check" className="size-4" />}
+                  </span>
+                  <span className={isDone ? "text-ink-soft line-through decoration-ink-faint" : "font-medium"}>{String(label)}</span>
+                </Link>
               </li>
             ))}
           </ul>
           <form action={publishPageAction}>
-            <Button type="submit" disabled={!hasTheme || !hasServices || !hasHours}>Publicar página</Button>
+            <Button type="submit" className="w-full sm:w-auto" disabled={!hasTheme || !hasServices || !hasHours}>Publicar página</Button>
           </form>
         </Card>
       )}
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Faltas e sinal — este mês</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Taxa de faltas"
-          value={metrics.noShowRate === null ? "—" : `${Math.round(metrics.noShowRate * 100)}%`}
-          hint={`${metrics.noShows} faltas em ${metrics.finished} atendimentos`}
-        />
-        <Stat label="Sinais recebidos" value={formatBRL(metrics.depositsReceivedCents)} />
-        <Stat label="Sinais retidos" value={formatBRL(metrics.retainedDepositsCents)} hint="faltas e cancelamentos tardios" />
-        <Stat
-          label="Horários reaproveitados"
-          value={`${metrics.reoccupiedSlots} de ${metrics.releasedSlots}`}
-          hint={metrics.reoccupiedValueCents ? `${formatBRL(metrics.reoccupiedValueCents)} reagendados por outros clientes` : "liberados por falta de pagamento/confirmação"}
-        />
-      </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          {/* O próximo atendimento é o centro da tela. */}
+          {next ? (
+            <section aria-labelledby="proximo" className="relative overflow-hidden rounded-2xl border border-line bg-white p-5">
+              <span className="absolute inset-y-0 left-0 w-1.5 bg-polish" aria-hidden />
+              <div id="proximo" className="text-sm font-semibold text-polish">{nextIsNow ? "Em atendimento agora" : "Próximo atendimento"}</div>
+              <div className="mt-1 flex items-baseline gap-3">
+                <span className="time text-5xl font-extrabold leading-none">{formatTime(next.startsAt, tz)}</span>
+                <span className="time text-ink-soft">até {formatTime(next.endsAt, tz)}</span>
+              </div>
+              <div className="mt-3 text-xl font-bold tracking-tight">{next.customer.name}</div>
+              <div className="text-[15px] text-ink-soft">{next.service.name} com {next.professional.displayName}</div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <StatusBadge status={next.status} />
+                {next.confirmedPresenceAt && <Badge tone="green">Presença confirmada</Badge>}
+                {nextPaid && <Badge tone="green">Sinal {formatBRL(nextPaid.amountCents)} pago</Badge>}
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <a
+                  href={`https://wa.me/${next.customer.phoneE164.replace("+", "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line text-[15px] font-semibold hover:bg-paper"
+                >
+                  <Icon name="message" className="size-[18px]" /> WhatsApp
+                </a>
+                <Link href={`/painel/agenda?data=${todayIso}`} className="flex min-h-11 items-center justify-center rounded-xl bg-plum text-[15px] font-semibold text-white hover:bg-plum-deep">
+                  Abrir na agenda
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-dashed border-line bg-white p-5">
+              <div className="text-lg font-bold tracking-tight">{todayAppts.length ? "Acabaram os atendimentos de hoje" : "Nenhum atendimento hoje"}</div>
+              <p className="mt-1 text-[15px] text-ink-soft">Use o botão + para marcar um horário, ou veja os próximos dias na agenda.</p>
+              <Link href="/painel/agenda" className="mt-3 inline-flex min-h-11 items-center font-semibold text-plum">Ver agenda</Link>
+            </section>
+          )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card title={`Hoje (${todayAppts.length})`} className="lg:col-span-2" actions={<Link href="/painel/agenda" className="text-sm hover:underline">Agenda completa →</Link>}>
-          <ul className="divide-y divide-zinc-100">
-            {todayAppts.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                <span className="w-12 font-semibold tabular-nums">{formatTime(a.startsAt, tz)}</span>
-                <span className="font-medium">{a.customer.name}</span>
-                <span className="text-zinc-500">{a.service.name} · {a.professional.displayName}</span>
-                <span className="ml-auto flex items-center gap-2">
-                  {a.confirmedPresenceAt && <Badge tone="green">presença ok</Badge>}
-                  <StatusBadge status={a.status} />
-                </span>
-              </li>
-            ))}
-            {!todayAppts.length && <li className="py-4 text-sm text-zinc-500">Nenhum agendamento hoje.</li>}
-          </ul>
-        </Card>
+          {later.length > 0 && (
+            <section aria-labelledby="depois">
+              <h2 id="depois" className="mb-2 text-[17px] font-semibold tracking-tight">Mais tarde hoje</h2>
+              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+                {later.map((a) => (
+                  <li key={a.id}>
+                    <Link href={`/painel/agenda?data=${todayIso}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-paper">
+                      <span className="time w-14 shrink-0 text-lg font-bold">{formatTime(a.startsAt, tz)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{a.customer.name}</span>
+                        <span className="block truncate text-sm text-ink-soft">{a.service.name} · {a.professional.displayName}</span>
+                      </span>
+                      {a.status === "aguardando_sinal" ? <Badge tone="amber">Sem sinal</Badge> : a.confirmedPresenceAt ? <Badge tone="green">Confirmou</Badge> : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {done > 0 && <p className="text-sm text-ink-soft">{done} {done === 1 ? "atendimento já terminou" : "atendimentos já terminaram"} hoje.</p>}
+        </div>
 
-        <div className="space-y-6">
-          {(unconfirmed > 0 || refunds.length > 0) && (
-            <Card title="Atenção">
-              <ul className="space-y-2 text-sm">
+        <div className="space-y-5">
+          {alerts > 0 && (
+            <section className="rounded-2xl border border-honey/30 bg-honey-wash p-4">
+              <h2 className="mb-2 flex items-center gap-2 text-[17px] font-semibold tracking-tight text-honey">
+                <Icon name="alert" className="size-5" /> Precisa da sua atenção
+              </h2>
+              <ul className="space-y-3 text-[15px]">
                 {unconfirmed > 0 && (
                   <li>
-                    <Link href="/painel/agenda" className="hover:underline">
-                      {unconfirmed} cliente(s) não confirmaram presença no prazo.
+                    <Link href="/painel/agenda" className="font-medium underline decoration-honey/40 underline-offset-2">
+                      {unconfirmed === 1 ? "1 cliente não confirmou presença no prazo" : `${unconfirmed} clientes não confirmaram presença no prazo`}
                     </Link>
                   </li>
                 )}
                 {refunds.map((p) => (
                   <li key={p.id}>
-                    Reembolsar {formatBRL(p.amountCents)} para {p.appointment.customer.name} ({maskPhone(p.appointment.customer.phoneE164)}) — direto no seu PSP.
-                    <form action={markRefundedAction.bind(null, p.id)} className="mt-1"><Button variant="secondary" type="submit">Marcar como reembolsado</Button></form>
+                    Devolver {formatBRL(p.amountCents)} para {p.appointment.customer.name} ({maskPhone(p.appointment.customer.phoneE164)}) pelo painel do seu provedor de Pix.
+                    <form action={markRefundedAction.bind(null, p.id)} className="mt-2"><Button variant="secondary" type="submit" className="w-full">Já devolvi</Button></form>
                   </li>
                 ))}
               </ul>
-            </Card>
+            </section>
           )}
+
+          <section aria-labelledby="mes">
+            <h2 id="mes" className="mb-2 text-[17px] font-semibold tracking-tight">Faltas e sinais este mês</h2>
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line">
+              {[
+                ["Faltas", metrics.noShowRate === null ? "—" : `${Math.round(metrics.noShowRate * 100)}%`, `${metrics.noShows} de ${metrics.finished} atendimentos`],
+                ["Sinais recebidos", formatBRL(metrics.depositsReceivedCents), null],
+                ["Sinais retidos", formatBRL(metrics.retainedDepositsCents), "faltas e cancelamentos em cima da hora"],
+                ["Horários reaproveitados", `${metrics.reoccupiedSlots} de ${metrics.releasedSlots}`, metrics.reoccupiedValueCents ? `${formatBRL(metrics.reoccupiedValueCents)} remarcados` : "vagas que voltaram para a agenda"],
+              ].map(([label, value, hint]) => (
+                <div key={label} className="bg-white p-3.5">
+                  <dt className="text-sm text-ink-soft">{label}</dt>
+                  <dd className="mt-0.5 text-xl font-bold">{value}</dd>
+                  {hint && <dd className="mt-0.5 text-xs leading-snug text-ink-soft">{hint}</dd>}
+                </div>
+              ))}
+            </dl>
+          </section>
+
           <Card title="WhatsApp do mês">
-            <div className="text-sm">
-              <div className="mb-1 flex justify-between"><span>{usage.sent} de {usage.quota} mensagens</span><span>{usagePct}%</span></div>
-              <div className="h-2 rounded bg-zinc-100"><div className={`h-2 rounded ${usagePct >= 100 ? "bg-red-500" : usagePct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, usagePct)}%` }} /></div>
-              {usagePct >= 80 && (
-                <p className="mt-2 text-amber-800">
-                  {usagePct >= 100 ? "Franquia atingida. As mensagens continuam sendo enviadas; falaremos com você antes de qualquer cobrança extra." : "Você está perto do limite da franquia."}
-                </p>
-              )}
+            <div className="mb-1.5 flex justify-between text-[15px]">
+              <span>{usage.sent} de {usage.quota} mensagens</span>
+              <span className="time font-semibold">{usagePct}%</span>
             </div>
+            <div className="h-2 rounded-full bg-paper">
+              <div className={`h-2 rounded-full ${usagePct >= 100 ? "bg-alert" : usagePct >= 80 ? "bg-honey" : "bg-mint"}`} style={{ width: `${Math.min(100, usagePct)}%` }} />
+            </div>
+            {usagePct >= 80 && (
+              <p className="mt-2 text-sm text-honey">
+                {usagePct >= 100 ? "Franquia atingida. As mensagens continuam saindo; falaremos com você antes de qualquer cobrança extra." : "Você está perto do limite da franquia."}
+              </p>
+            )}
           </Card>
+
           {qr && (
             <Card title="Link para a bio">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qr} alt="QR code da sua página" className="mb-2 h-32 w-32" />
-              <a href={publicUrl} target="_blank" className="break-all text-sm text-blue-700 underline">{publicUrl}</a>
+              <div className="flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qr} alt="QR code da sua página" className="size-24 shrink-0 rounded-lg" />
+                <a href={publicUrl} target="_blank" className="min-w-0 break-all text-[15px] font-medium text-plum underline underline-offset-2">{publicUrl.replace(/^https?:\/\//, "")}</a>
+              </div>
             </Card>
           )}
         </div>

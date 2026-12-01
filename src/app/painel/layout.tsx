@@ -4,8 +4,11 @@ import { requireTenantUser, destroySession } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 import { endSupportAction } from "./actions-completo";
-import { SideNav, FooterLink, type NavGroup } from "@/components/nav/SideNav";
+import { SideNav, FooterLink, type NavGroup, type NavItem } from "@/components/nav/SideNav";
 import { Icon } from "@/components/nav/icons";
+import { Sheet } from "@/components/Sheet";
+import { localDate } from "@/lib/time";
+import { QuickBook } from "./QuickBook";
 
 export const metadata = { robots: { index: false } };
 
@@ -52,7 +55,7 @@ const OWNER_NAV: NavGroup[] = [
 ];
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
-  const { user, tenant, support } = await requireTenantUser({ allowStaff: true, allowBillingSuspended: true });
+  const { user, tenant, support, db, professional } = await requireTenantUser({ allowStaff: true, allowBillingSuspended: true });
   const nav: NavGroup[] =
     user.role === "owner"
       ? OWNER_NAV
@@ -66,19 +69,68 @@ export default async function PainelLayout({ children }: { children: React.React
           },
         ];
   const sub = user.role === "owner" ? await prisma.subscription.findFirst({ where: { tenantId: tenant.id }, orderBy: { periodEnd: "desc" } }) : null;
+
+  // Celular: barra inferior com os atalhos do dia a dia; o resto fica em "Mais".
+  const allItems = nav.flatMap((g) => g.items);
+  const pick = (href: string, short: string): NavItem[] => {
+    const it = allItems.find((i) => i.href === href);
+    return it ? [{ ...it, short }] : [];
+  };
+  const tabs = [
+    ...(user.role === "owner" ? pick("/painel", "Hoje") : []),
+    ...pick("/painel/agenda", "Agenda"),
+    ...pick("/painel/clientes", "Clientes"),
+  ];
+
+  // Botão "+" (novo agendamento / bloqueio), para quem pode mexer na agenda.
+  let action: { mobile: React.ReactNode; desktop: React.ReactNode } | undefined;
+  if (can(user, "manageBookings")) {
+    const onlyPro = professional && !can(user, "viewAllAgendas") ? professional.id : undefined;
+    const [services, pros] = await Promise.all([
+      db.service.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, durationMinutes: true } }),
+      db.professional.findMany({ where: { active: true, ...(onlyPro ? { id: onlyPro } : {}) }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }),
+    ]);
+    const form = <QuickBook services={services} pros={pros} onlyPro={onlyPro} today={localDate(new Date(), tenant.timezone)} canBlockAll={!onlyPro} />;
+    const title = "Novo agendamento";
+    const subtitle = "Para quem ligou ou chegou no salão.";
+    action = {
+      mobile: (
+        <Sheet
+          title={title}
+          subtitle={subtitle}
+          triggerLabel={title}
+          triggerClassName="flex size-12 items-center justify-center rounded-2xl bg-plum text-white shadow-[0_6px_16px_-6px_rgb(91_42_134/0.7)] active:scale-95"
+          trigger={<Icon name="plus" className="size-6" />}
+        >
+          {form}
+        </Sheet>
+      ),
+      desktop: (
+        <Sheet
+          title={title}
+          subtitle={subtitle}
+          triggerClassName="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-plum px-4 text-sm font-semibold text-white hover:bg-plum-deep"
+          trigger={<><Icon name="plus" className="size-[18px]" /> {title}</>}
+        >
+          {form}
+        </Sheet>
+      ),
+    };
+  }
+
   const brand = (
     <div className="min-w-0">
-      <Link href={user.role === "owner" ? "/painel" : "/painel/agenda"} className="block truncate font-semibold tracking-tight text-zinc-900">
+      <Link href={user.role === "owner" ? "/painel" : "/painel/agenda"} className="block truncate text-[17px] font-bold tracking-tight text-ink">
         {tenant.name}
       </Link>
       {tenant.status === "active" ? (
-        <a href={`/${tenant.slug}`} target="_blank" className="mt-1 inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-900">
-          <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden /> Página no ar · ver
+        <a href={`/${tenant.slug}`} target="_blank" className="mt-1 inline-flex min-h-6 items-center gap-1.5 text-xs text-ink-soft hover:text-ink">
+          <span className="size-1.5 rounded-full bg-mint" aria-hidden /> Página no ar, abrir
           <Icon name="external" className="size-3" />
         </a>
       ) : (
-        <span className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700">
-          <span className="size-1.5 rounded-full bg-amber-500" aria-hidden /> Página não publicada
+        <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-honey">
+          <span className="size-1.5 rounded-full bg-honey" aria-hidden /> Página não publicada
         </span>
       )}
     </div>
@@ -88,20 +140,20 @@ export default async function PainelLayout({ children }: { children: React.React
       {!support && <FooterLink href="/conta" icon="user">Minha conta</FooterLink>}
       {support && (
         <form action={endSupportAction}>
-          <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-50">
+          <button className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-[15px] font-medium text-violet-700 hover:bg-violet-50 lg:min-h-0 lg:text-sm">
             <Icon name="building" className="size-[18px]" /> Voltar ao admin
           </button>
         </form>
       )}
       <form action={logout}>
-        <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
-          <Icon name="logout" className="size-[18px] text-zinc-400" /> Sair
+        <button className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-[15px] text-ink-soft hover:bg-paper hover:text-ink lg:min-h-0 lg:text-sm">
+          <Icon name="logout" className="size-[18px] text-ink-faint" /> Sair
         </button>
       </form>
     </div>
   );
   return (
-    <SideNav groups={nav} brand={brand} footer={footer}>
+    <SideNav groups={nav} brand={brand} footer={footer} tabs={tabs} action={action} title={tenant.name}>
       {support && (
         <div className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-violet-700 px-4 py-2 text-sm text-white">
           <span>
@@ -126,11 +178,11 @@ export default async function PainelLayout({ children }: { children: React.React
         </div>
       )}
       {tenant.deletionScheduledAt && (
-        <div className="bg-zinc-900 px-4 py-2 text-center text-sm text-white">
+        <div className="bg-ink px-4 py-2 text-center text-sm text-white">
           Esta conta será excluída em {tenant.deletionScheduledAt.toLocaleDateString("pt-BR")}. Fale com o suporte para cancelar.
         </div>
       )}
-      <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-5 lg:px-8 lg:py-8">{children}</main>
     </SideNav>
   );
 }

@@ -1,7 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  /* Paleta do painel (a página pública usa o tema de cada negócio). */
+  --color-ink: #221b2f;        /* texto */
+  --color-ink-soft: #5d566b;   /* texto secundário */
+  --color-ink-faint: #8f88a0;  /* dicas, ícones */
+  --color-line: #e4e1ea;       /* bordas */
+  --color-paper: #f6f5f8;      /* fundo */
+  --color-plum: #5b2a86;       /* ação principal, item ativo */
+  --color-plum-deep: #451f66;
+  --color-plum-wash: #efe8f6;
+  --color-polish: #e0457b;     /* só "agora" e próximo atendimento */
+  --color-polish-wash: #fdebf1;
+  --color-mint: #2e8b68;       /* confirmado, sinal pago */
+  --color-mint-wash: #e6f4ee;
+  --color-honey: #9a6514;      /* aguardando (texto com contraste AA) */
+  --color-honey-wash: #fbf1df;
+  --color-alert: #b42335;
+  --color-alert-wash: #fbe9eb;
 }
 
 :root {
@@ -9,8 +26,50 @@
 }
 
 body {
-  background: #fafafa;
-  color: #18181b;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Horários e números de destaque. */
+.time {
+  /* Algarismos alinhados (lining), mas proporcionais: nesta fonte o tabular afasta os dois-pontos. */
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Gaveta (bottom sheet) no celular, janela centralizada no computador. */
+dialog.sheet {
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 88dvh;
+  border-radius: 1.25rem 1.25rem 0 0;
+  padding: 0;
+  background: white;
+  color: var(--color-ink);
+  overscroll-behavior: contain;
+}
+dialog.sheet::backdrop {
+  background: rgb(34 27 47 / 0.45);
+}
+dialog.sheet[open] {
+  animation: amser-sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (min-width: 640px) {
+  dialog.sheet {
+    margin: auto;
+    max-width: 28rem;
+    border-radius: 1rem;
+  }
+}
+@keyframes amser-sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Espaço para a barra inferior do painel no celular. */
+.pb-tabbar {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .pb-tabbar { padding-bottom: 0; }
 }
 
 /* Página pública: tudo vem das variáveis do tema do tenant. */
@@ -60,7 +119,7 @@ body {
   border-radius: var(--radius);
 }
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--primary, #2563eb) 60%, white);
+  outline: 3px solid color-mix(in srgb, var(--primary, #5b2a86) 60%, white);
   outline-offset: 2px;
 }
 
@@ -98,13 +157,13 @@ body {
   position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; overflow: hidden; pointer-events: none;
 }
 .nav-progress::after {
-  content: ""; position: absolute; inset: 0; background: var(--primary, #18181b);
+  content: ""; position: absolute; inset: 0; background: var(--primary, #5b2a86);
   animation: amser-progress 1s ease-in-out infinite; transform-origin: left;
 }
 @keyframes amser-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .fade-in { animation: amser-fade-in 0.2s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton, .spinner, .nav-progress::after, .fade-in { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+  .skeleton, .spinner, .nav-progress::after, .fade-in, dialog.sheet[open] { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
   .spinner { animation: amser-spin 1.5s linear infinite !important; }
 }
